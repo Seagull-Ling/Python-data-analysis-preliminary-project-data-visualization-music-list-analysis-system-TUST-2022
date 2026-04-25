@@ -1,4 +1,3 @@
-"""网易云音乐数据分析系统 - FastAPI后端服务"""
 import os
 import sys
 import io
@@ -13,13 +12,16 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 import pandas as pd
 import matplotlib
+import numpy as np
 
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import squarify
 from wordcloud import WordCloud
-import numpy as np
 from PIL import Image
+from bs4 import BeautifulSoup
+import requests
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -41,6 +43,26 @@ templates = Jinja2Templates(directory=TEMPLATES_DIR)
 plt.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'SimHei', 'STSong']
 plt.rcParams['font.size'] = 10
 plt.rcParams['axes.unicode_minus'] = False
+
+
+def convert_numpy_types(obj):
+    """转换numpy类型为Python原生类型"""
+    if isinstance(obj, np.integer):
+        return int(obj)
+    elif isinstance(obj, np.floating):
+        return float(obj)
+    elif isinstance(obj, np.ndarray):
+        return obj.tolist()
+    elif isinstance(obj, dict):
+        return {k: convert_numpy_types(v) for k, v in obj.items()}
+    elif isinstance(obj, list):
+        return [convert_numpy_types(v) for v in obj]
+    elif isinstance(obj, tuple):
+        return tuple(convert_numpy_types(v) for v in obj)
+    elif isinstance(obj, pd.Series):
+        return obj.tolist()
+    else:
+        return obj
 
 
 def parse_number(num_str):
@@ -265,7 +287,7 @@ async def generate_top10_songs(chart_type: str = Query("bar", enum=["bar", "line
         plt.savefig(output_path, dpi=150, bbox_inches='tight')
         plt.close()
 
-        chart_data = {"names": names, "values": nums}
+        chart_data = {"names": names, "values": convert_numpy_types(nums)}
 
         return JSONResponse(content={
             "success": True,
@@ -324,7 +346,7 @@ async def generate_top10_users(chart_type: str = Query("bar", enum=["bar", "line
         plt.savefig(output_path, dpi=150, bbox_inches='tight')
         plt.close()
 
-        chart_data = {"names": names, "values": nums}
+        chart_data = {"names": names, "values": convert_numpy_types(nums)}
 
         return JSONResponse(content={
             "success": True,
@@ -386,7 +408,7 @@ async def generate_top10_play(chart_type: str = Query("bar", enum=["bar", "line"
         plt.savefig(output_path, dpi=150, bbox_inches='tight')
         plt.close()
 
-        chart_data = {"names": names, "values": nums}
+        chart_data = {"names": names, "values": convert_numpy_types(nums)}
 
         return JSONResponse(content={
             "success": True,
@@ -449,7 +471,7 @@ async def generate_top10_collection(chart_type: str = Query("bar", enum=["bar", 
         plt.savefig(output_path, dpi=150, bbox_inches='tight')
         plt.close()
 
-        chart_data = {"names": names, "values": nums}
+        chart_data = {"names": names, "values": convert_numpy_types(nums)}
 
         return JSONResponse(content={
             "success": True,
@@ -511,7 +533,7 @@ async def generate_top10_comment(chart_type: str = Query("bar", enum=["bar", "li
         plt.savefig(output_path, dpi=150, bbox_inches='tight')
         plt.close()
 
-        chart_data = {"names": names, "values": nums}
+        chart_data = {"names": names, "values": convert_numpy_types(nums)}
 
         return JSONResponse(content={
             "success": True,
@@ -576,8 +598,8 @@ async def generate_distribution(chart_type: str = Query("histogram", enum=["hist
         plt.close()
 
         stats = {
-            "play_stats": df['play_num'].describe().to_dict(),
-            "collection_stats": df['collection_num'].describe().to_dict()
+            "play_stats": convert_numpy_types(df['play_num'].describe().to_dict()),
+            "collection_stats": convert_numpy_types(df['collection_num'].describe().to_dict())
         }
 
         return JSONResponse(content={
@@ -622,7 +644,7 @@ async def generate_tags_chart():
         plt.savefig(output_path, dpi=150, bbox_inches='tight')
         plt.close()
 
-        chart_data = {"names": names, "values": nums}
+        chart_data = {"names": names, "values": convert_numpy_types(nums)}
 
         return JSONResponse(content={
             "success": True,
@@ -869,30 +891,189 @@ async def search_data(
                              encoding='utf-8-sig', on_bad_lines='skip')
             matches = df[df['title'].str.contains(keyword, case=False, na=False)]
             song_counts = matches['title'].value_counts().head(20).to_dict()
-            results["songs"] = [{"title": k, "count": v} for k, v in song_counts.items()]
+            results["songs"] = [{"title": k, "count": convert_numpy_types(v)} for k, v in song_counts.items()]
 
         if search_type in ["all", "playlists"]:
             df = pd.read_csv(os.path.join(DATA_DIR, 'music_list.csv'), header=None,
                              names=['url', 'title', 'play', 'user'], encoding='utf-8-sig', on_bad_lines='skip')
             matches = df[df['title'].str.contains(keyword, case=False, na=False)]
-            results["playlists"] = matches.head(20).to_dict('records')
+            results["playlists"] = convert_numpy_types(matches.head(20).to_dict('records'))
 
         if search_type in ["all", "users"]:
             df = pd.read_csv(os.path.join(DATA_DIR, 'music_list.csv'), header=None,
                              names=['url', 'title', 'play', 'user'], encoding='utf-8-sig', on_bad_lines='skip')
             matches = df[df['user'].str.contains(keyword, case=False, na=False)]
             user_counts = matches['user'].value_counts().head(20).to_dict()
-            results["users"] = [{"name": k, "count": v} for k, v in user_counts.items()]
+            results["users"] = [{"name": k, "count": convert_numpy_types(v)} for k, v in user_counts.items()]
 
         if search_type in ["all", "tags"]:
             df = pd.read_csv(os.path.join(DATA_DIR, 'music_detail.csv'), header=None, encoding='utf-8-sig',
                              on_bad_lines='skip')
             matches = df[df[1].str.contains(keyword, case=False, na=False)]
-            results["tags"] = matches.head(20).to_dict('records')
+            results["tags"] = convert_numpy_types(matches.head(20).to_dict('records'))
 
         return JSONResponse(content={
             "success": True,
             "data": results
+        })
+    except Exception as e:
+        return JSONResponse(content={"success": False, "message": str(e)}, status_code=500)
+
+
+@app.post("/api/crawl/index")
+async def crawl_index_page(
+    pages: int = Query(1, ge=1, le=10, description="爬取的页数（每页35个歌单）"),
+    category: str = Query("欧美", description="歌单分类")
+):
+    """获取歌单索引页信息（功能A）"""
+    try:
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) '
+                          'Chrome/63.0.3239.132 Safari/537.36 '
+        }
+
+        playlists = []
+        count = 0
+
+        for i in range(0, pages * 35, 35):
+            time.sleep(1)
+
+            url = f'https://music.163.com/discover/playlist/?cat={category}&order=hot&limit=35&offset={i}'
+            response = requests.get(url=url, headers=headers)
+            html = response.text
+            soup = BeautifulSoup(html, 'html.parser')
+
+            ids = soup.select('.dec a')
+            lis = soup.select('#m-pl-container li')
+
+            for j in range(len(lis)):
+                try:
+                    playlist_url = ids[j]['href']
+                    title = ids[j]['title'].replace(',', '，')
+                    play = lis[j].select('.nb')[0].get_text()
+                    user = lis[j].select('p')[1].select('a')[0].get_text()
+
+                    playlists.append({
+                        "url": playlist_url,
+                        "title": title,
+                        "play": play,
+                        "user": user
+                    })
+
+                    with open(os.path.join(DATA_DIR, 'music_list.csv'), 'a+', encoding='utf-8-sig') as f:
+                        f.write(playlist_url + ',' + title + ',' + play + ',' + user + '\n')
+
+                    count += 1
+                except Exception as e:
+                    continue
+
+        return JSONResponse(content={
+            "success": True,
+            "message": f"成功爬取 {count} 个歌单索引信息",
+            "count": count,
+            "playlists": playlists[:10]
+        })
+    except Exception as e:
+        return JSONResponse(content={"success": False, "message": str(e)}, status_code=500)
+
+
+@app.post("/api/crawl/detail")
+async def crawl_detail_page(
+    limit: int = Query(5, ge=1, le=20, description="爬取的歌单数量")
+):
+    """获取歌单详情页信息（功能B）"""
+    try:
+        df = pd.read_csv(os.path.join(DATA_DIR, 'music_list.csv'), header=None,
+                         names=['url', 'title', 'play', 'user'], encoding='utf-8-sig', on_bad_lines='skip')
+
+        headers = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) '
+                          'Chrome/63.0.3239.132 Safari/537.36 '
+        }
+
+        details = []
+        songs = []
+        count = 0
+
+        for idx, row in df.head(limit).iterrows():
+            try:
+                time.sleep(1.5)
+
+                url = 'https://music.163.com' + row['url']
+                response = requests.get(url=url, headers=headers)
+                html = response.text
+                soup = BeautifulSoup(html, 'html.parser')
+
+                title = soup.select('h2')[0].get_text().replace(',', '，')
+
+                tags = []
+                tags_message = soup.select('.u-tag i')
+                for p in tags_message:
+                    tags.append(p.get_text())
+
+                if len(tags) > 1:
+                    tag = '-'.join(tags)
+                elif len(tags) == 1:
+                    tag = tags[0]
+                else:
+                    tag = '无'
+
+                if soup.select('#album-desc-more'):
+                    text = soup.select('#album-desc-more')[0].get_text().replace('\n', '').replace(',', '，')
+                else:
+                    text = '无'
+
+                try:
+                    collection = soup.select('#content-operation i')[1].get_text().replace('(', '').replace(')', '')
+                except:
+                    collection = '0'
+
+                try:
+                    play = soup.select('.s-fc6')[0].get_text()
+                except:
+                    play = '0'
+
+                try:
+                    songs_count = soup.select('#playlist-track-count')[0].get_text()
+                except:
+                    songs_count = '0'
+
+                try:
+                    comments = soup.select('#cnt_comment_count')[0].get_text()
+                except:
+                    comments = '0'
+
+                detail = {
+                    "title": title,
+                    "tag": tag,
+                    "description": text[:100] + "..." if len(text) > 100 else text,
+                    "collection": collection,
+                    "play": play,
+                    "songs": songs_count,
+                    "comments": comments
+                }
+                details.append(detail)
+
+                with open(os.path.join(DATA_DIR, 'music_detail.csv'), 'a+', encoding='utf-8-sig') as f:
+                    f.write(title + ',' + tag + ',' + text + ',' + collection + ',' + play + ',' + songs_count + ',' + comments + '\n')
+
+                li = soup.select('.f-hide li a')
+                for j in li:
+                    song_name = j.get_text()
+                    songs.append(song_name)
+                    with open(os.path.join(DATA_DIR, 'music_name.csv'), 'a+', encoding='utf-8-sig') as f:
+                        f.write(song_name + '\n')
+
+                count += 1
+            except Exception as e:
+                continue
+
+        return JSONResponse(content={
+            "success": True,
+            "message": f"成功爬取 {count} 个歌单详情，共 {len(songs)} 首歌曲",
+            "count": count,
+            "songs_count": len(songs),
+            "details": details[:5]
         })
     except Exception as e:
         return JSONResponse(content={"success": False, "message": str(e)}, status_code=500)

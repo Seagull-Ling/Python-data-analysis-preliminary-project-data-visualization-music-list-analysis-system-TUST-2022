@@ -591,17 +591,37 @@
                         <div class="icon">📥</div>
                         <h3>A. 获取歌单索引页</h3>
                         <p>从网易云音乐爬取歌单索引页面信息</p>
-                        <button class="btn btn-primary" onclick="showMessage('此功能需要网络请求，已禁用网页直接调用以防止反爬。请使用原终端功能或修改代码实现。', 'info')">
-                            了解详情
-                        </button>
+                        <div style="margin-bottom: 10px;">
+                            <select id="crawl-pages" style="padding: 5px 10px; border-radius: 5px; border: 1px solid #ccc; margin-right: 5px;">
+                                <option value="1">爬取 1 页</option>
+                                <option value="2">爬取 2 页</option>
+                                <option value="5">爬取 5 页</option>
+                                <option value="10">爬取 10 页</option>
+                            </select>
+                            <select id="crawl-category" style="padding: 5px 10px; border-radius: 5px; border: 1px solid #ccc;">
+                                <option value="欧美">欧美</option>
+                                <option value="华语">华语</option>
+                                <option value="日语">日语</option>
+                                <option value="韩语">韩语</option>
+                                <option value="电子">电子</option>
+                                <option value="摇滚">摇滚</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-primary" onclick="crawlIndexPage()">开始爬取</button>
                     </div>
                     <div class="function-card">
                         <div class="icon">📑</div>
                         <h3>B. 获取歌单详情页</h3>
                         <p>获取歌单详细信息，包括标签、描述等</p>
-                        <button class="btn btn-primary" onclick="showMessage('此功能需要网络请求，已禁用网页直接调用以防止反爬。请使用原终端功能或修改代码实现。', 'info')">
-                            了解详情
-                        </button>
+                        <div style="margin-bottom: 10px;">
+                            <select id="crawl-limit" style="padding: 5px 10px; border-radius: 5px; border: 1px solid #ccc;">
+                                <option value="5">爬取 5 个歌单</option>
+                                <option value="10">爬取 10 个歌单</option>
+                                <option value="20">爬取 20 个歌单</option>
+                            </select>
+                        </div>
+                        <p style="font-size: 0.8em; color: #999; margin-bottom: 10px;">需要先获取歌单索引页</p>
+                        <button class="btn btn-primary" onclick="crawlDetailPage()">开始爬取</button>
                     </div>
                     <div class="function-card">
                         <div class="icon">🎵</div>
@@ -1271,6 +1291,71 @@
             setTimeout(() => {
                 toast.classList.remove('show');
             }, 3000);
+        }
+
+        // 爬取歌单索引页
+        async function crawlIndexPage() {
+            const pages = document.getElementById('crawl-pages').value;
+            const category = document.getElementById('crawl-category').value;
+            
+            showToast('正在爬取歌单索引页，这可能需要一些时间...', 'success');
+            
+            try {
+                const response = await fetch(`/api/crawl/index?pages=${pages}&category=${encodeURIComponent(category)}`, { 
+                    method: 'POST' 
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showToast(`爬取成功！共获取 ${result.count} 个歌单`, 'success');
+                    
+                    if (result.playlists && result.playlists.length > 0) {
+                        let preview = `爬取的歌单预览（前${result.playlists.length}个）：\n`;
+                        result.playlists.forEach((pl, idx) => {
+                            preview += `${idx + 1}. ${pl.title} - ${pl.user}\n`;
+                        });
+                        console.log(preview);
+                    }
+                    
+                    loadOverview();
+                } else {
+                    showToast('爬取失败: ' + result.message, 'error');
+                }
+            } catch (error) {
+                showToast('爬取失败: ' + error.message, 'error');
+            }
+        }
+
+        // 爬取歌单详情页
+        async function crawlDetailPage() {
+            const limit = document.getElementById('crawl-limit').value;
+            
+            showToast('正在爬取歌单详情页，这可能需要一些时间...', 'success');
+            
+            try {
+                const response = await fetch(`/api/crawl/detail?limit=${limit}`, { 
+                    method: 'POST' 
+                });
+                const result = await response.json();
+
+                if (result.success) {
+                    showToast(`爬取成功！共获取 ${result.count} 个歌单详情，${result.songs_count} 首歌曲`, 'success');
+                    
+                    if (result.details && result.details.length > 0) {
+                        let preview = `爬取的歌单详情预览（前${result.details.length}个）：\n`;
+                        result.details.forEach((dt, idx) => {
+                            preview += `${idx + 1}. ${dt.title} - 播放: ${dt.play}\n`;
+                        });
+                        console.log(preview);
+                    }
+                    
+                    loadOverview();
+                } else {
+                    showToast('爬取失败: ' + result.message, 'error');
+                }
+            } catch (error) {
+                showToast('爬取失败: ' + error.message, 'error');
+            }
         }
     </script>
 </body>
